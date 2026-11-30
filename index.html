@@ -481,47 +481,44 @@ async function toggleRecord() {
   else stopRecording();
 }
 
-async function startRecording() {
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    recording = true;
-    seconds = 0;
-    fullTranscript = '';
-    interimTranscript = '';
-    currentSession = { startTime: Date.now(), timeline: [], habitCounts: {}, words: 0 };
-
-    document.getElementById('recIcon').textContent = '⏹';
-    document.getElementById('recordBtn').classList.add('recording');
-    document.getElementById('recHint').textContent = '録音中…';
-    document.getElementById('recordStatus').textContent = '';
-    document.getElementById('liveText').style.color = 'var(--text)';
-    document.getElementById('liveText').innerHTML = '';
-    document.getElementById('liveHabits').innerHTML = '';
-    document.getElementById('permBanner').classList.remove('show');
-
-    timerInterval = setInterval(() => {
-      seconds++;
-      const m = String(Math.floor(seconds / 60)).padStart(2, '0');
-      const s = String(seconds % 60).padStart(2, '0');
-      document.getElementById('recordTime').textContent = m + ':' + s;
-    }, 1000);
-
-    waveInterval = setInterval(() => {
-      document.querySelectorAll('.wave-bar').forEach(b => {
-        b.style.height = (Math.random() * 26 + 4) + 'px';
-        b.style.opacity = '1';
-      });
-    }, 80);
-
-    setupSpeechRecognition();
-    mediaRecorder = new MediaRecorder(stream);
-    mediaRecorder.start();
-    showToast('録音開始！話しかけてください🎙');
-  } catch (e) {
-    document.getElementById('permBanner').classList.add('show');
-    showToast('マイクの許可が必要です');
-    recording = false;
+function startRecording() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    showToast('このブラウザは音声認識非対応です（Chrome推奨）');
+    return;
   }
+
+  recording = true;
+  seconds = 0;
+  fullTranscript = '';
+  interimTranscript = '';
+  currentSession = { startTime: Date.now(), timeline: [], habitCounts: {}, words: 0 };
+
+  document.getElementById('recIcon').textContent = '⏹';
+  document.getElementById('recordBtn').classList.add('recording');
+  document.getElementById('recHint').textContent = '録音中…';
+  document.getElementById('recordStatus').textContent = '';
+  document.getElementById('liveText').style.color = 'var(--text)';
+  document.getElementById('liveText').innerHTML = '';
+  document.getElementById('liveHabits').innerHTML = '';
+  document.getElementById('permBanner').classList.remove('show');
+
+  timerInterval = setInterval(() => {
+    seconds++;
+    const m = String(Math.floor(seconds / 60)).padStart(2, '0');
+    const s = String(seconds % 60).padStart(2, '0');
+    document.getElementById('recordTime').textContent = m + ':' + s;
+  }, 1000);
+
+  waveInterval = setInterval(() => {
+    document.querySelectorAll('.wave-bar').forEach(b => {
+      b.style.height = (Math.random() * 26 + 4) + 'px';
+      b.style.opacity = '1';
+    });
+  }, 80);
+
+  setupSpeechRecognition();
+  showToast('録音開始！話しかけてください🎙');
 }
 
 function stopRecording() {
@@ -567,10 +564,24 @@ function setupSpeechRecognition() {
     interimTranscript = interim;
     renderLiveTranscript(fullTranscript, interim);
   };
-  recognition.onerror = (e) => {
-    if (e.error === 'not-allowed') { document.getElementById('permBanner').classList.add('show'); stopRecording(); }
+recognition.onerror = (e) => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+      document.getElementById('permBanner').classList.add('show');
+      showToast('マイクの許可または音声認識がブロックされています');
+      stopRecording();
+    } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
+      showToast('音声認識エラー: ' + e.error);
+    }
   };
-  recognition.onend = () => { if (recording) { try { recognition.start(); } catch(e){} } };
+  recognition.onend = () => {
+    if (recording) {
+      setTimeout(() => {
+        if (recording) {
+          try { recognition.start(); } catch(e){}
+        }
+      }, 200);
+    }
+  };
   recognition.start();
 }
 
